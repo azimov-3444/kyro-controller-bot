@@ -25,7 +25,7 @@ afterEach(() => {
   }
 });
 
-test('UserRepo - upsert & query user', () => {
+test('UserRepo - upsert & query user and group_members', () => {
   UserRepo.upsertUser(12345, 'john_doe', 'John');
   const user = UserRepo.getUserById(12345);
   assert.ok(user);
@@ -34,6 +34,14 @@ test('UserRepo - upsert & query user', () => {
   const userByName = UserRepo.getUserByUsername('@john_doe');
   assert.ok(userByName);
   assert.strictEqual(userByName.telegram_user_id, 12345);
+
+  // Group members test for /all command
+  const chatId = -1001122;
+  UserRepo.upsertGroupMember(chatId, 12345, 'john_doe', 'John');
+  UserRepo.upsertGroupMember(chatId, 67890, 'alice', 'Alice');
+
+  const members = UserRepo.getGroupMembers(chatId);
+  assert.strictEqual(members.length, 2);
 });
 
 test('GroupRepo - get & update group settings', () => {

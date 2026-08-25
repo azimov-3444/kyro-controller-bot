@@ -24,6 +24,15 @@ function initTables(db) {
       last_seen DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS group_members (
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      username TEXT,
+      first_name TEXT,
+      last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (chat_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS groups (
       chat_id INTEGER PRIMARY KEY,
       title TEXT,

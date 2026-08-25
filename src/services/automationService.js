@@ -33,8 +33,9 @@ export class AutomationService {
       return false;
     }
 
-    // 1. Update user profile in DB
+    // 1. Update user & group member profile in DB
     UserRepo.upsertUser(userId, username, firstName);
+    UserRepo.upsertGroupMember(chatId, userId, username, firstName);
     StatsRepo.incrementStat(chatId, 'messages_count');
 
     // 2. IGNORE LIST CHECK (CRITICAL)

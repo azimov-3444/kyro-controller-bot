@@ -16,23 +16,24 @@ export async function handleNewMembers(ctx) {
   const chatId = ctx.chat.id;
   const group = GroupRepo.getGroup(chatId);
 
-  if (!group.welcome_enabled) return;
-
-  const template = group.welcome_message || 'Welcome to {group}, {user}!';
-
   for (const member of message.new_chat_members) {
     if (member.is_bot) continue;
 
     UserRepo.upsertUser(member.id, member.username, member.first_name);
-    const mention = formatUserMention(member.id, member.username, member.first_name);
-    const welcomeText = template
-      .replace('{user}', mention)
-      .replace('{group}', ctx.chat.title || 'the group');
+    UserRepo.upsertGroupMember(chatId, member.id, member.username, member.first_name);
 
-    try {
-      await ctx.reply(welcomeText, { parse_mode: 'Markdown' });
-    } catch (err) {
-      console.error(`Failed to send welcome message in ${chatId}:`, err.message);
+    if (group.welcome_enabled) {
+      const template = group.welcome_message || 'Welcome to {group}, {user}!';
+      const mention = formatUserMention(member.id, member.username, member.first_name);
+      const welcomeText = template
+        .replace('{user}', mention)
+        .replace('{group}', ctx.chat.title || 'the group');
+
+      try {
+        await ctx.reply(welcomeText, { parse_mode: 'Markdown' });
+      } catch (err) {
+        console.error(`Failed to send welcome message in ${chatId}:`, err.message);
+      }
     }
   }
 }

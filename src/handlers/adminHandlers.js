@@ -1,7 +1,49 @@
 import { PermissionService } from '../services/permissionService.js';
 import { GroupRepo } from '../database/repositories/groupRepo.js';
 import { LogRepo } from '../database/repositories/logRepo.js';
+import { UserRepo } from '../database/repositories/userRepo.js';
 import { formatUserMention, formatDateTime } from '../utils/formatters.js';
+
+export async function handleTagAll(ctx) {
+  const chatId = ctx.chat?.id;
+  const user = ctx.from;
+  if (!chatId || !user) return;
+
+  if (!['group', 'supergroup'].includes(ctx.chat.type)) {
+    return ctx.reply('❌ This command can only be used inside groups.');
+  }
+
+  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
+    return ctx.reply('❌ You do not have permission to use this command.');
+  }
+
+  const customMessage = ctx.args && ctx.args.length > 0 ? ctx.args.join(' ') : '';
+  const members = UserRepo.getGroupMembers(chatId);
+
+  if (!members || members.length === 0) {
+    return ctx.reply('ℹ️ No group members tracked yet in the database. As members send messages, they will be registered for `/all` notifications.', { parse_mode: 'Markdown' });
+  }
+
+  const header = `📢 **[NOTIFICATION FOR EVERYONE]**\n${customMessage ? `💬 "${customMessage}"\n\n` : '\n'}`;
+
+  // Batch members into groups of 5 to trigger notifications cleanly
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < members.length; i += BATCH_SIZE) {
+    const batch = members.slice(i, i + BATCH_SIZE);
+    const mentions = batch.map(m => formatUserMention(m.user_id, m.username, m.first_name)).join(' ');
+
+    try {
+      if (i === 0) {
+        await ctx.reply(`${header}${mentions}`, { parse_mode: 'Markdown' });
+      } else {
+        await ctx.reply(mentions, { parse_mode: 'Markdown' });
+      }
+      await new Promise(res => setTimeout(res, 500));
+    } catch (err) {
+      console.error(`Failed to send /all batch in chat ${chatId}:`, err.message);
+    }
+  }
+}
 
 export async function handleRepeat(ctx) {
   const chatId = ctx.chat?.id;

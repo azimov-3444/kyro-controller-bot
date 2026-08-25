@@ -10,7 +10,7 @@ import {
 } from './handlers/moderationHandlers.js';
 
 import {
-  handleRepeat, handleAntilink, handleAntispam, handleAimod,
+  handleTagAll, handleRepeat, handleAntilink, handleAntispam, handleAimod,
   handleWelcomeToggle, handleSetWelcome, handleRules, handleSetRules, handleLogs
 } from './handlers/adminHandlers.js';
 
@@ -55,7 +55,8 @@ bot.command('warn', handleWarn);
 bot.command('warnings', handleWarnings);
 bot.command('resetwarns', handleResetWarns);
 
-// Admin Configuration Commands
+// Tag All & Admin Configuration Commands
+bot.command(['all', 'tagall'], handleTagAll);
 bot.command('repeat', handleRepeat);
 bot.command('antilink', handleAntilink);
 bot.command('antispam', handleAntispam);
