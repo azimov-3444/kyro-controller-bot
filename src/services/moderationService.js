@@ -6,7 +6,7 @@ import { SchedulerService } from './schedulerService.js';
 import { LoggingService } from './loggingService.js';
 import { StatsRepo } from '../database/repositories/statsRepo.js';
 import { parseDuration } from '../utils/durationParser.js';
-import { formatUserMention } from '../utils/formatters.js';
+import { formatUserMention, formatDateTime } from '../utils/formatters.js';
 import { ModerationActions } from '../utils/constants.js';
 
 const MUTE_PERMISSIONS = {
@@ -300,8 +300,10 @@ export class ModerationService {
 
     // 5. Send single or batched notification messages
     const BATCH_SIZE = 5;
-    const headerText = `📢 **IMPORTANT ANNOUNCEMENT**\n\n`;
+    const headerText = `📢 **ANNOUNCEMENT**\n\n`;
     const messageBody = customMessage ? `\n\n${customMessage}` : '';
+
+    let successfulEntities = 0;
 
     for (let i = 0; i < eligibleMembers.length; i += BATCH_SIZE) {
       const batch = eligibleMembers.slice(i, i + BATCH_SIZE);
@@ -313,6 +315,7 @@ export class ModerationService {
         } else {
           await telegram.sendMessage(chatId, mentions, { parse_mode: 'Markdown' });
         }
+        successfulEntities += batch.length;
         await new Promise(res => setTimeout(res, 500));
       } catch (err) {
         console.error(`Failed to send mass notification batch in ${chatId}:`, err.message);
@@ -323,16 +326,26 @@ export class ModerationService {
     GroupRepo.updateGroupSetting(chatId, 'last_all_timestamp', nowSec);
 
     // 7. Audit log & stats
+    const logDetails = (
+      `ACTION: ALL_NOTIFICATION\n` +
+      `ADMIN: ${adminId}\n` +
+      `GROUP: ${chatId}\n` +
+      `MENTIONS: ${eligibleMembers.length}\n` +
+      `MESSAGE: "${customMessage || ''}"\n` +
+      `TIME: ${formatDateTime(new Date())}\n` +
+      `SUCCESSFUL_ENTITIES: ${successfulEntities}`
+    );
+
     await LoggingService.logAction({
       telegram,
       chatId,
       adminId,
-      targetId: adminId, // self action reference
-      action: ModerationActions.MASS_NOTIFICATION,
-      reason: `Mentions: ${eligibleMembers.length} | Message: ${customMessage || 'None'}`,
+      targetId: adminId,
+      action: 'ALL_NOTIFICATION',
+      reason: logDetails,
       adminUsername
     });
 
-    return { success: true, count: eligibleMembers.length };
+    return { success: true, count: eligibleMembers.length, successfulEntities };
   }
 }

@@ -1,12 +1,14 @@
 /**
  * Formats a user reference as a clickable markdown mention or @username.
+ * If user has username: returns @username
+ * If no username: returns [FirstName](tg://user?id=12345) (never @123456789)
  */
 export function formatUserMention(userId, username = null, firstName = null) {
   if (username) {
     const cleanUsername = username.replace(/^@/, '');
     return `@${cleanUsername}`;
   }
-  const name = firstName || `User ${userId}`;
+  const name = firstName ? firstName.replace(/[[\]()]/g, '') : `User ${userId}`;
   return `[${name}](tg://user?id=${userId})`;
 }
 

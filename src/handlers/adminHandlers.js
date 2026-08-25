@@ -14,7 +14,7 @@ export async function handleTagAll(ctx) {
   }
 
   if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
-    return ctx.reply('❌ You do not have permission to use this command.');
+    return ctx.reply('❌ You do not have permission to use /all.');
   }
 
   const customMessage = ctx.args && ctx.args.length > 0 ? ctx.args.join(' ') : '';
