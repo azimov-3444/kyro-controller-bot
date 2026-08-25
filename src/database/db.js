@@ -46,7 +46,11 @@ function initTables(db) {
       warn_threshold INTEGER DEFAULT 3,
       warn_action TEXT DEFAULT 'mute',
       repeat_max_count INTEGER DEFAULT 10,
-      log_chat_id INTEGER DEFAULT NULL
+      log_chat_id INTEGER DEFAULT NULL,
+      all_enabled INTEGER DEFAULT 1,
+      all_limit INTEGER DEFAULT 100,
+      all_cooldown INTEGER DEFAULT 300,
+      last_all_timestamp INTEGER DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS warnings (
@@ -108,4 +112,14 @@ function initTables(db) {
       PRIMARY KEY (chat_id, date_str)
     );
   `);
+
+  // Migration helper for existing sqlite tables
+  try {
+    const tableInfo = db.prepare("PRAGMA table_info(groups)").all();
+    const columns = new Set(tableInfo.map(c => c.name));
+    if (!columns.has('all_enabled')) db.exec('ALTER TABLE groups ADD COLUMN all_enabled INTEGER DEFAULT 1');
+    if (!columns.has('all_limit')) db.exec('ALTER TABLE groups ADD COLUMN all_limit INTEGER DEFAULT 100');
+    if (!columns.has('all_cooldown')) db.exec('ALTER TABLE groups ADD COLUMN all_cooldown INTEGER DEFAULT 300');
+    if (!columns.has('last_all_timestamp')) db.exec('ALTER TABLE groups ADD COLUMN last_all_timestamp INTEGER DEFAULT 0');
+  } catch {}
 }

@@ -24,7 +24,8 @@ export class GroupRepo {
       'title', 'owner_id', 'welcome_enabled', 'welcome_message',
       'rules', 'antilink_enabled', 'antispam_enabled',
       'ai_moderation_enabled', 'warn_threshold', 'warn_action',
-      'repeat_max_count', 'log_chat_id'
+      'repeat_max_count', 'log_chat_id',
+      'all_enabled', 'all_limit', 'all_cooldown', 'last_all_timestamp'
     ]);
 
     if (!validKeys.has(key)) {

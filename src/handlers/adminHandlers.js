@@ -1,7 +1,7 @@
 import { PermissionService } from '../services/permissionService.js';
+import { ModerationService } from '../services/moderationService.js';
 import { GroupRepo } from '../database/repositories/groupRepo.js';
 import { LogRepo } from '../database/repositories/logRepo.js';
-import { UserRepo } from '../database/repositories/userRepo.js';
 import { formatUserMention, formatDateTime } from '../utils/formatters.js';
 
 export async function handleTagAll(ctx) {
@@ -18,31 +18,84 @@ export async function handleTagAll(ctx) {
   }
 
   const customMessage = ctx.args && ctx.args.length > 0 ? ctx.args.join(' ') : '';
-  const members = UserRepo.getGroupMembers(chatId);
 
-  if (!members || members.length === 0) {
-    return ctx.reply('ℹ️ No group members tracked yet in the database. As members send messages, they will be registered for `/all` notifications.', { parse_mode: 'Markdown' });
+  const result = await ModerationService.sendMassNotification({
+    telegram: ctx.telegram,
+    chatId,
+    adminId: user.id,
+    adminUsername: user.username,
+    customMessage
+  });
+
+  if (!result.success) {
+    return ctx.reply(result.text, { parse_mode: 'Markdown' });
+  }
+}
+
+export async function handleAllToggle(ctx) {
+  const chatId = ctx.chat?.id;
+  const user = ctx.from;
+  if (!chatId || !user) return;
+
+  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
+    return ctx.reply('❌ You do not have permission to use this command.');
   }
 
-  const header = `📢 **[NOTIFICATION FOR EVERYONE]**\n${customMessage ? `💬 "${customMessage}"\n\n` : '\n'}`;
-
-  // Batch members into groups of 5 to trigger notifications cleanly
-  const BATCH_SIZE = 5;
-  for (let i = 0; i < members.length; i += BATCH_SIZE) {
-    const batch = members.slice(i, i + BATCH_SIZE);
-    const mentions = batch.map(m => formatUserMention(m.user_id, m.username, m.first_name)).join(' ');
-
-    try {
-      if (i === 0) {
-        await ctx.reply(`${header}${mentions}`, { parse_mode: 'Markdown' });
-      } else {
-        await ctx.reply(mentions, { parse_mode: 'Markdown' });
-      }
-      await new Promise(res => setTimeout(res, 500));
-    } catch (err) {
-      console.error(`Failed to send /all batch in chat ${chatId}:`, err.message);
-    }
+  const args = ctx.args || [];
+  const valStr = args[0] ? args[0].toLowerCase() : '';
+  if (!['on', 'off'].includes(valStr)) {
+    return ctx.reply('ℹ️ **Usage:** `/all on` or `/all off`', { parse_mode: 'Markdown' });
   }
+
+  const enabled = valStr === 'on' ? 1 : 0;
+  GroupRepo.updateGroupSetting(chatId, 'all_enabled', enabled);
+  await ctx.reply(`📢 Mass notifications (/all) have been **${valStr === 'on' ? 'enabled' : 'disabled'}**.`, { parse_mode: 'Markdown' });
+}
+
+export async function handleAllLimit(ctx) {
+  const chatId = ctx.chat?.id;
+  const user = ctx.from;
+  if (!chatId || !user) return;
+
+  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
+    return ctx.reply('❌ You do not have permission to use this command.');
+  }
+
+  const args = ctx.args || [];
+  if (args.length === 0 || isNaN(parseInt(args[0], 10))) {
+    return ctx.reply('ℹ️ **Usage:** `/alllimit <number>`\nExample: `/alllimit 100`', { parse_mode: 'Markdown' });
+  }
+
+  const limit = parseInt(args[0], 10);
+  if (limit <= 0) {
+    return ctx.reply('❌ Limit must be a positive integer.');
+  }
+
+  GroupRepo.updateGroupSetting(chatId, 'all_limit', limit);
+  await ctx.reply(`✅ Mass notification mention limit updated to **${limit}** members.`, { parse_mode: 'Markdown' });
+}
+
+export async function handleAllCooldown(ctx) {
+  const chatId = ctx.chat?.id;
+  const user = ctx.from;
+  if (!chatId || !user) return;
+
+  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
+    return ctx.reply('❌ You do not have permission to use this command.');
+  }
+
+  const args = ctx.args || [];
+  if (args.length === 0 || isNaN(parseInt(args[0], 10))) {
+    return ctx.reply('ℹ️ **Usage:** `/allcooldown <seconds>`\nExample: `/allcooldown 300`', { parse_mode: 'Markdown' });
+  }
+
+  const cooldown = parseInt(args[0], 10);
+  if (cooldown < 0) {
+    return ctx.reply('❌ Cooldown must be a non-negative integer.');
+  }
+
+  GroupRepo.updateGroupSetting(chatId, 'all_cooldown', cooldown);
+  await ctx.reply(`✅ Mass notification cooldown updated to **${cooldown}** seconds.`, { parse_mode: 'Markdown' });
 }
 
 export async function handleRepeat(ctx) {

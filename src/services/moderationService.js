@@ -1,5 +1,6 @@
 import { ModerationRepo } from '../database/repositories/moderationRepo.js';
 import { GroupRepo } from '../database/repositories/groupRepo.js';
+import { UserRepo } from '../database/repositories/userRepo.js';
 import { PermissionService } from './permissionService.js';
 import { SchedulerService } from './schedulerService.js';
 import { LoggingService } from './loggingService.js';
@@ -256,5 +257,82 @@ export class ModerationService {
     });
 
     return { success: true, text: `✅ ${mention} has been removed from the ignore list.` };
+  }
+
+  static async sendMassNotification({ telegram, chatId, adminId, adminUsername, customMessage }) {
+    const group = GroupRepo.getGroup(chatId);
+
+    // 1. Check if /all is enabled for group
+    if (group.all_enabled === 0) {
+      return { success: false, text: '❌ Mass notification (/all) is disabled in this group.' };
+    }
+
+    // 2. Cooldown check
+    const nowSec = Math.floor(Date.now() / 1000);
+    const lastAll = group.last_all_timestamp || 0;
+    const cooldown = group.all_cooldown ?? 300;
+
+    if (nowSec - lastAll < cooldown) {
+      const remaining = cooldown - (nowSec - lastAll);
+      return { success: false, text: `❌ Please wait ${remaining} seconds before using /all again.` };
+    }
+
+    // 3. Fetch tracked group members
+    const allMembers = UserRepo.getGroupMembers(chatId);
+    const me = await telegram.getMe();
+
+    // Filter eligible members (no bots, no self, no ignored users)
+    const eligibleMembers = allMembers.filter(m => {
+      if (m.user_id === me.id) return false;
+      if (ModerationRepo.isIgnored(chatId, m.user_id)) return false;
+      return true;
+    });
+
+    if (eligibleMembers.length === 0) {
+      return { success: false, text: 'ℹ️ No eligible members found in database to notify.' };
+    }
+
+    // 4. Rate limit / max limit check
+    const maxLimit = group.all_limit ?? 100;
+    if (eligibleMembers.length > maxLimit) {
+      return { success: false, text: '❌ Too many members. Please use a smaller notification group.' };
+    }
+
+    // 5. Send single or batched notification messages
+    const BATCH_SIZE = 5;
+    const headerText = `📢 **IMPORTANT ANNOUNCEMENT**\n\n`;
+    const messageBody = customMessage ? `\n\n${customMessage}` : '';
+
+    for (let i = 0; i < eligibleMembers.length; i += BATCH_SIZE) {
+      const batch = eligibleMembers.slice(i, i + BATCH_SIZE);
+      const mentions = batch.map(m => formatUserMention(m.user_id, m.username, m.first_name)).join(' ');
+
+      try {
+        if (i === 0) {
+          await telegram.sendMessage(chatId, `${headerText}${mentions}${messageBody}`, { parse_mode: 'Markdown' });
+        } else {
+          await telegram.sendMessage(chatId, mentions, { parse_mode: 'Markdown' });
+        }
+        await new Promise(res => setTimeout(res, 500));
+      } catch (err) {
+        console.error(`Failed to send mass notification batch in ${chatId}:`, err.message);
+      }
+    }
+
+    // 6. Update last /all timestamp
+    GroupRepo.updateGroupSetting(chatId, 'last_all_timestamp', nowSec);
+
+    // 7. Audit log & stats
+    await LoggingService.logAction({
+      telegram,
+      chatId,
+      adminId,
+      targetId: adminId, // self action reference
+      action: ModerationActions.MASS_NOTIFICATION,
+      reason: `Mentions: ${eligibleMembers.length} | Message: ${customMessage || 'None'}`,
+      adminUsername
+    });
+
+    return { success: true, count: eligibleMembers.length };
   }
 }
