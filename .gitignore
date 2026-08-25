@@ -1,8 +1,8 @@
 node_modules/
 .env
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 logs/
-.pytest_cache/
-__pycache__/
