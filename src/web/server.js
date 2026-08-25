@@ -10,7 +10,11 @@ export function startWebServer() {
   const app = express();
   app.use(express.json());
 
-  // REST API Endpoints for Web Dashboard
+  // Health check endpoint for Render.com health checks
+  app.get('/', (req, res) => {
+    res.send('🤖 Telegram Controller Bot is active and running.');
+  });
+
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
@@ -21,11 +25,7 @@ export function startWebServer() {
     const stats = StatsRepo.getStatsForChat(chatId);
     const ignoredCount = ModerationRepo.getIgnoredCount(chatId);
 
-    res.json({
-      group,
-      stats,
-      ignoredCount
-    });
+    res.json({ group, stats, ignoredCount });
   });
 
   app.get('/api/group/:chatId/logs', (req, res) => {
@@ -40,7 +40,8 @@ export function startWebServer() {
     res.json({ rules });
   });
 
-  app.listen(PORT, () => {
-    console.log(`🌐 Web Admin Panel REST API listening on port ${PORT}`);
+  const serverPort = process.env.PORT || PORT || 3000;
+  app.listen(serverPort, '0.0.0.0', () => {
+    console.log(`🌐 Web Admin Panel REST API listening on 0.0.0.0:${serverPort}`);
   });
 }

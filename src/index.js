@@ -28,6 +28,11 @@ getDatabase();
 
 const bot = new Telegraf(BOT_TOKEN || 'DUMMY_TOKEN');
 
+// Global Error Handler to catch any update handling errors gracefully
+bot.catch((err, ctx) => {
+  console.error(`Telegraf error encountered for update ${ctx?.update?.update_id}:`, err.message || err);
+});
+
 // Helper to extract command args cleanly in Telegraf
 bot.use((ctx, next) => {
   if (ctx.message && ctx.message.text && ctx.message.text.startsWith('/')) {
@@ -86,9 +91,9 @@ SchedulerService.loadActiveMutes(bot.telegram)
 // 3. Start Web Admin Panel
 startWebServer();
 
-// 4. Launch Telegram Bot Polling
+// 4. Launch Telegram Bot Polling (with dropPendingUpdates: true to clear stale updates)
 console.log('🚀 Starting Node.js Telegram Controller & Moderation Bot...');
-bot.launch()
+bot.launch({ dropPendingUpdates: true })
   .then(() => {
     console.log('🤖 Bot is online and listening for updates.');
   })
