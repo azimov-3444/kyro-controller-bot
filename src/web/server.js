@@ -10,13 +10,9 @@ export function startWebServer() {
   const app = express();
   app.use(express.json());
 
-  // Health check endpoints for UptimeRobot and Render
-  app.get('/', (req, res) => {
+  // Health check endpoints for UptimeRobot and Render (support /, /health, /api/health)
+  app.get(['/', '/health', '/api/health'], (req, res) => {
     res.status(200).send('🤖 Telegram Controller Bot is active and running 24/7.');
-  });
-
-  app.get('/api/health', (req, res) => {
-    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
   app.get('/api/group/:chatId/overview', (req, res) => {
@@ -51,11 +47,11 @@ export function startWebServer() {
     console.log(`🔄 Self-ping keep-alive enabled for URL: ${externalUrl}`);
     setInterval(async () => {
       try {
-        await fetch(`${externalUrl}/api/health`);
+        await fetch(`${externalUrl}/health`);
         console.log('⚡ Keep-alive self-ping successful.');
       } catch (err) {
         console.error('Self-ping error:', err.message);
       }
-    }, 10 * 60 * 1000); // Self-ping every 10 minutes
+    }, 5 * 60 * 1000); // Self-ping every 5 minutes
   }
 }
