@@ -35,7 +35,7 @@ test('UserRepo - upsert & query user and group_members', () => {
   assert.ok(userByName);
   assert.strictEqual(userByName.telegram_user_id, 12345);
 
-  // Group members test for /all command
+  // Group members test for mass operations
   const chatId = -1001122;
   UserRepo.upsertGroupMember(chatId, 12345, 'john_doe', 'John');
   UserRepo.upsertGroupMember(chatId, 67890, 'alice', 'Alice');

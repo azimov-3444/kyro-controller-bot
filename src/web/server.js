@@ -10,13 +10,13 @@ export function startWebServer() {
   const app = express();
   app.use(express.json());
 
-  // Health check endpoint for Render.com health checks
+  // Health check endpoints for UptimeRobot and Render
   app.get('/', (req, res) => {
-    res.send('🤖 Telegram Controller Bot is active and running.');
+    res.status(200).send('🤖 Telegram Controller Bot is active and running 24/7.');
   });
 
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
   app.get('/api/group/:chatId/overview', (req, res) => {
@@ -42,6 +42,20 @@ export function startWebServer() {
 
   const serverPort = process.env.PORT || PORT || 3000;
   app.listen(serverPort, '0.0.0.0', () => {
-    console.log(`🌐 Web Admin Panel REST API listening on 0.0.0.0:${serverPort}`);
+    console.log(`🌐 Web Admin Panel & Uptime API listening on 0.0.0.0:${serverPort}`);
   });
+
+  // Self-ping Keep-Alive mechanism (Saves server from sleeping)
+  const externalUrl = process.env.RENDER_EXTERNAL_URL;
+  if (externalUrl) {
+    console.log(`🔄 Self-ping keep-alive enabled for URL: ${externalUrl}`);
+    setInterval(async () => {
+      try {
+        await fetch(`${externalUrl}/api/health`);
+        console.log('⚡ Keep-alive self-ping successful.');
+      } catch (err) {
+        console.error('Self-ping error:', err.message);
+      }
+    }, 10 * 60 * 1000); // Self-ping every 10 minutes
+  }
 }

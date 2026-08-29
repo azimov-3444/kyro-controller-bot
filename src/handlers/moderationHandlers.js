@@ -2,6 +2,7 @@ import { UserRepo } from '../database/repositories/userRepo.js';
 import { ModerationRepo } from '../database/repositories/moderationRepo.js';
 import { PermissionService } from '../services/permissionService.js';
 import { ModerationService } from '../services/moderationService.js';
+import { parseDuration } from '../utils/durationParser.js';
 import { formatUserMention } from '../utils/formatters.js';
 
 async function resolveTarget(ctx) {
@@ -15,18 +16,30 @@ async function resolveTarget(ctx) {
     return { targetId: targetUser.id, targetUsername: targetUser.username };
   }
 
-  // 2. Command argument target (@username or numeric user ID)
+  // 2. Text Mention entity target
+  if (message.entities) {
+    const textMention = message.entities.find(e => e.type === 'text_mention' && e.user);
+    if (textMention) {
+      const targetUser = textMention.user;
+      UserRepo.upsertUser(targetUser.id, targetUser.username, targetUser.first_name);
+      return { targetId: targetUser.id, targetUsername: targetUser.username };
+    }
+  }
+
+  // 3. Command argument target (@username or numeric user ID)
   const args = ctx.args || [];
-  if (args.length > 0) {
-    const arg = args[0].trim();
-    if (/^\d+$/.test(arg)) {
-      const userId = parseInt(arg, 10);
+  for (const arg of args) {
+    const cleanArg = arg.trim();
+    if (/^\d+$/.test(cleanArg)) {
+      const userId = parseInt(cleanArg, 10);
       const user = UserRepo.getUserById(userId);
       return { targetId: userId, targetUsername: user ? user.username : null };
-    } else if (arg.startsWith('@')) {
-      const user = UserRepo.getUserByUsername(arg);
+    } else if (cleanArg.startsWith('@')) {
+      const user = UserRepo.getUserByUsername(cleanArg);
       if (user) {
         return { targetId: user.telegram_user_id, targetUsername: user.username };
+      } else {
+        return { targetId: null, targetUsername: cleanArg.replace(/^@/, '') };
       }
     }
   }
@@ -47,32 +60,103 @@ export async function handleMute(ctx) {
     return ctx.reply('❌ You do not have permission to use this command.');
   }
 
-  // Mute requires reply to user's message
-  if (!ctx.message.reply_to_message || !ctx.message.reply_to_message.from) {
+  let targetId = null;
+  let targetUsername = null;
+  let durationStr = null;
+  let reason = null;
+
+  const message = ctx.message;
+  const args = ctx.args || [];
+
+  // 1. Reply-to message handling
+  if (message && message.reply_to_message && message.reply_to_message.from) {
+    const targetUser = message.reply_to_message.from;
+    targetId = targetUser.id;
+    targetUsername = targetUser.username;
+    UserRepo.upsertUser(targetUser.id, targetUser.username, targetUser.first_name);
+
+    if (args.length > 0 && parseDuration(args[0])) {
+      durationStr = args[0];
+      reason = args.slice(1).join(' ') || null;
+    } else if (args.length > 1 && (args[0].startsWith('@') || /^\d+$/.test(args[0])) && parseDuration(args[1])) {
+      durationStr = args[1];
+      reason = args.slice(2).join(' ') || null;
+    } else if (args.length > 0 && parseDuration(args[args.length - 1])) {
+      durationStr = args[args.length - 1];
+      reason = args.slice(0, -1).join(' ') || null;
+    } else {
+      durationStr = '10m';
+      reason = args.join(' ') || null;
+    }
+  } else {
+    // 2. Mention / Argument target handling
+    if (message && message.entities) {
+      const textMention = message.entities.find(e => e.type === 'text_mention' && e.user);
+      if (textMention) {
+        targetId = textMention.user.id;
+        targetUsername = textMention.user.username;
+        UserRepo.upsertUser(textMention.user.id, textMention.user.username, textMention.user.first_name);
+      }
+    }
+
+    let foundTargetArgIndex = -1;
+    let foundDurationArgIndex = -1;
+
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i].trim();
+      if (foundDurationArgIndex === -1 && parseDuration(arg)) {
+        foundDurationArgIndex = i;
+      } else if (!targetId && foundTargetArgIndex === -1) {
+        if (/^\d+$/.test(arg)) {
+          const uId = parseInt(arg, 10);
+          const u = UserRepo.getUserById(uId);
+          targetId = uId;
+          targetUsername = u ? u.username : null;
+          foundTargetArgIndex = i;
+        } else if (arg.startsWith('@')) {
+          const u = UserRepo.getUserByUsername(arg);
+          if (u) {
+            targetId = u.telegram_user_id;
+            targetUsername = u.username;
+          } else {
+            targetUsername = arg.replace(/^@/, '');
+          }
+          foundTargetArgIndex = i;
+        }
+      }
+    }
+
+    if (foundDurationArgIndex !== -1) {
+      durationStr = args[foundDurationArgIndex];
+    } else {
+      durationStr = '10m';
+    }
+
+    const reasonArgs = args.filter((_, idx) => idx !== foundTargetArgIndex && idx !== foundDurationArgIndex);
+    reason = reasonArgs.join(' ') || null;
+  }
+
+  if (!targetId && targetUsername) {
+    return ctx.reply(`❌ User @${targetUsername} was not found in database. The target user must reply to a message or send a message in the group first.`, { parse_mode: 'Markdown' });
+  }
+
+  if (!targetId) {
     return ctx.reply(
-      'ℹ️ **Usage:** Reply to the target user\'s message with:\n`/mute 10m` or `/mute 1h` or `/mute 2d`',
+      'ℹ️ **Usage:**\n' +
+      '• Reply to user\'s message: `/mute 10m [reason]`\n' +
+      '• By username/ID: `/mute @username 10m [reason]`\n' +
+      '• Example durations: `10m`, `1h`, `2d`',
       { parse_mode: 'Markdown' }
     );
   }
-
-  const targetUser = ctx.message.reply_to_message.from;
-  UserRepo.upsertUser(targetUser.id, targetUser.username, targetUser.first_name);
-
-  const args = ctx.args || [];
-  if (args.length === 0) {
-    return ctx.reply('❌ Please specify a duration. Example: `/mute 10m`', { parse_mode: 'Markdown' });
-  }
-
-  const durationStr = args[0];
-  const reason = args.slice(1).join(' ') || null;
 
   const result = await ModerationService.muteUser({
     telegram: ctx.telegram,
     chatId,
     adminId: user.id,
     adminUsername: user.username,
-    targetId: targetUser.id,
-    targetUsername: targetUser.username,
+    targetId,
+    targetUsername,
     durationStr,
     reason
   });

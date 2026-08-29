@@ -10,7 +10,6 @@ import {
 } from './handlers/moderationHandlers.js';
 
 import {
-  handleTagAll, handleAllToggle, handleAllLimit, handleAllCooldown,
   handleRepeat, handleAntilink, handleAntispam, handleAimod,
   handleWelcomeToggle, handleSetWelcome, handleRules, handleSetRules, handleLogs
 } from './handlers/adminHandlers.js';
@@ -19,6 +18,13 @@ import { handleAddRule, handleDelRule, handleRulesList } from './handlers/automa
 import { handleStats } from './handlers/statsHandlers.js';
 import { handleStartMenu, handleMenuCallback } from './handlers/menuHandlers.js';
 import { handleGroupMessage, handleNewMembers } from './handlers/messageHandlers.js';
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception caught:', err);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection caught:', reason);
+});
 
 if (!BOT_TOKEN) {
   console.warn('⚠️ TELEGRAM_BOT_TOKEN environment variable is not set in .env! Update .env before launching.');
@@ -56,19 +62,8 @@ bot.command('warn', handleWarn);
 bot.command('warnings', handleWarnings);
 bot.command('resetwarns', handleResetWarns);
 
-// Tag All & Admin Configuration Commands
-bot.command('all', (ctx) => {
-  const arg0 = ctx.args && ctx.args[0] ? ctx.args[0].toLowerCase() : '';
-  if (['on', 'off'].includes(arg0)) {
-    return handleAllToggle(ctx);
-  }
-  return handleTagAll(ctx);
-});
-bot.command('tagall', handleTagAll);
-bot.command('alllimit', handleAllLimit);
-bot.command('allcooldown', handleAllCooldown);
-
-bot.command('repeat', handleRepeat);
+// Admin Configuration Commands
+bot.command(['repeat', 'spam'], handleRepeat);
 bot.command('antilink', handleAntilink);
 bot.command('antispam', handleAntispam);
 bot.command('aimod', handleAimod);

@@ -1,102 +1,7 @@
 import { PermissionService } from '../services/permissionService.js';
-import { ModerationService } from '../services/moderationService.js';
 import { GroupRepo } from '../database/repositories/groupRepo.js';
 import { LogRepo } from '../database/repositories/logRepo.js';
 import { formatUserMention, formatDateTime } from '../utils/formatters.js';
-
-export async function handleTagAll(ctx) {
-  const chatId = ctx.chat?.id;
-  const user = ctx.from;
-  if (!chatId || !user) return;
-
-  if (!['group', 'supergroup'].includes(ctx.chat.type)) {
-    return ctx.reply('❌ This command can only be used inside groups.');
-  }
-
-  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
-    return ctx.reply('❌ You do not have permission to use /all.');
-  }
-
-  const customMessage = ctx.args && ctx.args.length > 0 ? ctx.args.join(' ') : '';
-
-  const result = await ModerationService.sendMassNotification({
-    telegram: ctx.telegram,
-    chatId,
-    adminId: user.id,
-    adminUsername: user.username,
-    customMessage
-  });
-
-  if (!result.success) {
-    return ctx.reply(result.text, { parse_mode: 'Markdown' });
-  }
-}
-
-export async function handleAllToggle(ctx) {
-  const chatId = ctx.chat?.id;
-  const user = ctx.from;
-  if (!chatId || !user) return;
-
-  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
-    return ctx.reply('❌ You do not have permission to use this command.');
-  }
-
-  const args = ctx.args || [];
-  const valStr = args[0] ? args[0].toLowerCase() : '';
-  if (!['on', 'off'].includes(valStr)) {
-    return ctx.reply('ℹ️ **Usage:** `/all on` or `/all off`', { parse_mode: 'Markdown' });
-  }
-
-  const enabled = valStr === 'on' ? 1 : 0;
-  GroupRepo.updateGroupSetting(chatId, 'all_enabled', enabled);
-  await ctx.reply(`📢 Mass notifications (/all) have been **${valStr === 'on' ? 'enabled' : 'disabled'}**.`, { parse_mode: 'Markdown' });
-}
-
-export async function handleAllLimit(ctx) {
-  const chatId = ctx.chat?.id;
-  const user = ctx.from;
-  if (!chatId || !user) return;
-
-  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
-    return ctx.reply('❌ You do not have permission to use this command.');
-  }
-
-  const args = ctx.args || [];
-  if (args.length === 0 || isNaN(parseInt(args[0], 10))) {
-    return ctx.reply('ℹ️ **Usage:** `/alllimit <number>`\nExample: `/alllimit 100`', { parse_mode: 'Markdown' });
-  }
-
-  const limit = parseInt(args[0], 10);
-  if (limit <= 0) {
-    return ctx.reply('❌ Limit must be a positive integer.');
-  }
-
-  GroupRepo.updateGroupSetting(chatId, 'all_limit', limit);
-  await ctx.reply(`✅ Mass notification mention limit updated to **${limit}** members.`, { parse_mode: 'Markdown' });
-}
-
-export async function handleAllCooldown(ctx) {
-  const chatId = ctx.chat?.id;
-  const user = ctx.from;
-  if (!chatId || !user) return;
-
-  if (!(await PermissionService.isAdmin(ctx.telegram, chatId, user.id))) {
-    return ctx.reply('❌ You do not have permission to use this command.');
-  }
-
-  const args = ctx.args || [];
-  if (args.length === 0 || isNaN(parseInt(args[0], 10))) {
-    return ctx.reply('ℹ️ **Usage:** `/allcooldown <seconds>`\nExample: `/allcooldown 300`', { parse_mode: 'Markdown' });
-  }
-
-  const cooldown = parseInt(args[0], 10);
-  if (cooldown < 0) {
-    return ctx.reply('❌ Cooldown must be a non-negative integer.');
-  }
-
-  GroupRepo.updateGroupSetting(chatId, 'all_cooldown', cooldown);
-  await ctx.reply(`✅ Mass notification cooldown updated to **${cooldown}** seconds.`, { parse_mode: 'Markdown' });
-}
 
 export async function handleRepeat(ctx) {
   const chatId = ctx.chat?.id;
@@ -113,29 +18,42 @@ export async function handleRepeat(ctx) {
 
   const args = ctx.args || [];
   if (args.length < 2) {
-    return ctx.reply('ℹ️ **Usage:** `/repeat <count> <message>`\nExample: `/repeat 5 Hello everyone!`', { parse_mode: 'Markdown' });
+    return ctx.reply(
+      'ℹ️ **Usage:**\n' +
+      '• `/spam <soni> <xabar>` (Example: `/spam 5 Hello!`)\n' +
+      '• `/spam <xabar> <soni>` (Example: `/spam Hello! 5`)',
+      { parse_mode: 'Markdown' }
+    );
   }
 
-  const count = parseInt(args[0], 10);
+  let count = null;
+  let repeatText = null;
+
+  if (/^\d+$/.test(args[0])) {
+    count = parseInt(args[0], 10);
+    repeatText = args.slice(1).join(' ');
+  } else if (/^\d+$/.test(args[args.length - 1])) {
+    count = parseInt(args[args.length - 1], 10);
+    repeatText = args.slice(0, -1).join(' ');
+  } else {
+    return ctx.reply('❌ Please specify how many times to repeat (e.g. `/spam 5 Hello!`)', { parse_mode: 'Markdown' });
+  }
+
   if (isNaN(count) || count <= 0) {
     return ctx.reply('❌ Count must be a valid positive integer.');
   }
 
   const groupSettings = GroupRepo.getGroup(chatId);
-  const maxCount = groupSettings.repeat_max_count || 10;
+  const maxCount = groupSettings.repeat_max_count || 20;
 
   if (count > maxCount) {
     return ctx.reply(`❌ Maximum allowed repeat count is ${maxCount}.`);
   }
 
-  const repeatText = args.slice(1).join(' ');
-
   for (let i = 0; i < count; i++) {
     await ctx.reply(repeatText);
-    await new Promise(res => setTimeout(res, 500));
+    await new Promise(res => setTimeout(res, 400));
   }
-
-  await ctx.reply(`🔁 Message repeated ${count} times.`);
 }
 
 export async function handleAntilink(ctx) {
