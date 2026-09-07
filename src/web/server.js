@@ -10,8 +10,9 @@ export function startWebServer() {
   const app = express();
   app.use(express.json());
 
-  // Health check endpoints for UptimeRobot and Render (support /, /health, /api/health)
-  app.get(['/', '/health', '/api/health'], (req, res) => {
+  // Health check endpoints for UptimeRobot and Render (support HEAD, GET, etc. on /, /health, /api/health)
+  app.all(['/', '/health', '/api/health'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.status(200).send('🤖 Telegram Controller Bot is active and running 24/7.');
   });
 
@@ -42,16 +43,14 @@ export function startWebServer() {
   });
 
   // Self-ping Keep-Alive mechanism (Saves server from sleeping)
-  const externalUrl = process.env.RENDER_EXTERNAL_URL;
-  if (externalUrl) {
-    console.log(`🔄 Self-ping keep-alive enabled for URL: ${externalUrl}`);
-    setInterval(async () => {
-      try {
-        await fetch(`${externalUrl}/health`);
-        console.log('⚡ Keep-alive self-ping successful.');
-      } catch (err) {
-        console.error('Self-ping error:', err.message);
-      }
-    }, 5 * 60 * 1000); // Self-ping every 5 minutes
-  }
+  const externalUrl = process.env.RENDER_EXTERNAL_URL || 'https://kyro-controller-bot.onrender.com';
+  console.log(`🔄 Self-ping keep-alive enabled for URL: ${externalUrl}`);
+  setInterval(async () => {
+    try {
+      await fetch(`${externalUrl}/health`);
+      console.log('⚡ Keep-alive self-ping successful.');
+    } catch (err) {
+      console.error('Self-ping error:', err.message);
+    }
+  }, 4 * 60 * 1000); // Self-ping every 4 minutes (before 15-min Render idle limit)
 }
